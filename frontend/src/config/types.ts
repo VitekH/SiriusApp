@@ -32,6 +32,8 @@ export type AuthUser = {
   nickname: string;
   username: string;
   member_id: number;
+  group_leader: number | null;
+  group_leader_name: string | null;
   permissions: Permissions;
 };
 
@@ -39,4 +41,32 @@ export interface EventType {
   id: number;
   name: string;
   label: string;
+}
+
+export interface MeetingMember {
+  id: number;
+  first_name: string;
+  last_name: string;
+  nickname: string | null;
+  group_id: number | null;
+  attendance: boolean | null;
+  excused: boolean | null;
+  was_late: boolean | null;
+  meeting_points: number | null;
+}
+
+export interface Meeting {
+  id: number;
+  title: string;
+  start_date: string;
+  end_date: string;
+  type_id: number;
+  members?: MeetingMember[];
+}
+
+export interface Group {
+  id: number;
+  name: string;
+  is_kids: boolean;
+  sort_order: number;
 }

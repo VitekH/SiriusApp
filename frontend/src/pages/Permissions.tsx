@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import "../css/Permissions.css";
 import { useAuth } from "../auth/AuthContext";
 import { permissionLevel } from "../config/types";
+import { selectContent } from "../config/utils";
 
 interface MemberPermissions {
   id: number;
@@ -14,15 +15,6 @@ interface Module {
   id: number;
   name: string;
   label: string | null;
-}
-
-function selectContent(element: HTMLElement) {
-  const selection = window.getSelection();
-  const range = document.createRange();
-
-  range.selectNodeContents(element);
-  selection?.removeAllRanges();
-  selection?.addRange(range);
 }
 
 export default function Permissions() {
@@ -161,6 +153,7 @@ export default function Permissions() {
                         permissionLevel.write
                       }
                       suppressContentEditableWarning
+                      inputMode="numeric"
                       onBlur={(event) =>
                         handlePermissionBlur(event, member, module)
                       }

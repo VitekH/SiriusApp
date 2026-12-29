@@ -111,6 +111,12 @@ export default function User() {
                   <td>{user.nickname}</td>
                 </tr>
               )}
+              {user.group_leader && (
+                <tr>
+                  <th>Vedoucí skupinky:</th>
+                  <td>{user.group_leader_name}</td>
+                </tr>
+              )}
             </tbody>
           </table>
 

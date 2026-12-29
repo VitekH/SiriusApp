@@ -177,6 +177,10 @@ a {
   cursor: pointer;
 }
 
+a:not(.ml-navitem):hover {
+  color: grey;
+}
+
 table {
   border-collapse: collapse;
   table-layout: fixed;
@@ -186,7 +190,6 @@ table th,
 table td {
   border: 1px solid var(--text);
   padding: 0.3rem 0.5rem;
-  text-align: left;
   height: 1.5rem;
   white-space: nowrap;
 }

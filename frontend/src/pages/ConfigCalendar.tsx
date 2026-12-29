@@ -3,6 +3,11 @@ import "../css/ConfigCalendar.css";
 import { useAuth } from "../auth/AuthContext";
 import { permissionLevel, type EventType } from "../config/types";
 import { DatePicker, registerLocale } from "react-datepicker";
+import {
+  formatDateToISO,
+  formatISOToDate,
+  formatISOToCzech,
+} from "../config/utils";
 import { cs } from "date-fns/locale/cs";
 import "react-datepicker/dist/react-datepicker.css";
 
@@ -25,23 +30,6 @@ interface DatabaseEvent {
   type_id: number;
   title: string;
   is_canceled: boolean;
-}
-
-function formatDateToISO(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function formatISOToDate(iso: string): Date {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-function fromatISOToCzech(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return `${day}.${month}.${year}`;
 }
 
 export default function ConfigCalendar() {
@@ -433,7 +421,9 @@ export default function ConfigCalendar() {
               <button onClick={saveCalendar} disabled={synced}>
                 Uložit plán akcí
               </button>
-              {!synced && <span className="cc-unsaved-label">Neuložené změny</span>}
+              {!synced && (
+                <span className="cc-unsaved-label">Neuložené změny</span>
+              )}
             </div>
           )}
           <div className="table-container">
@@ -503,7 +493,7 @@ export default function ConfigCalendar() {
                               endDate={formatISOToDate(event.end_date)}
                             />
                           ) : (
-                            fromatISOToCzech(event.start_date)
+                            formatISOToCzech(event.start_date)
                           )}
                         </td>
                         <td>
@@ -537,7 +527,7 @@ export default function ConfigCalendar() {
                               endDate={formatISOToDate(event.end_date)}
                             />
                           ) : (
-                            fromatISOToCzech(event.end_date)
+                            formatISOToCzech(event.end_date)
                           )}
                         </td>
                         <td>

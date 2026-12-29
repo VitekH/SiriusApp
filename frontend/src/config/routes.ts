@@ -19,5 +19,14 @@ export const routes = [
     layout: "main",
     module: "config",
     requiredPermission: permissionLevel.read,
+  },
+  {
+    path: "/schuzky/:id",
+    name: "meeting-detail",
+    label: "Zápis schůzky",
+    component: lazy(() => import("../pages/MeetingDetail.tsx")),
+    layout: "main",
+    module: "meetings",
+    requiredPermission: permissionLevel.read,
   }
 ] as const;

@@ -2,7 +2,15 @@ import { Router } from "express";
 import { db } from "../database/index.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
-import { getEventsBySchoolYear } from "../database/queries.js";
+import {
+  getEventsBySchoolYear,
+  getMeetingDetails,
+  getMeetingById,
+  getMeetings,
+  getGroups,
+  meetingExists,
+  getEditableMeetingMembers,
+} from "../database/queries.js";
 import type { DatabaseEvent } from "../database/queries.js";
 
 const router = Router();
@@ -14,14 +22,32 @@ type Leader = {
   permissions: Record<string, number>;
 };
 
-interface CalendarEventDraft {
-  id?: number;
-  tempId: string;
+interface MeetingMember {
+  id: number;
+  first_name: string;
+  last_name: string;
+  nickname: string | null;
+  group_id: number | null;
+  attendance: boolean | null;
+  excused: boolean | null;
+  was_late: boolean | null;
+  meeting_points: number | null;
+}
+
+interface Meeting {
+  id: number;
+  title: string;
   start_date: string;
   end_date: string;
   type_id: number;
-  title: string;
-  is_canceled: boolean;
+  members?: MeetingMember[];
+}
+
+interface Group {
+  id: number;
+  name: string;
+  is_kids: boolean;
+  sort_order: number;
 }
 
 router.get(
@@ -237,9 +263,7 @@ router.post(
         WHERE id = ?`,
       );
 
-      const deleteEvent = db.prepare(
-        `DELETE FROM events WHERE id = ?`,
-      );
+      const deleteEvent = db.prepare(`DELETE FROM events WHERE id = ?`);
 
       const processedIds = new Set<number>();
 
@@ -256,7 +280,7 @@ router.post(
         }
 
         const existing = existingById.get(event.id);
-        
+
         if (!existing || processedIds.has(event.id)) {
           throw new Error(`Invalid or duplicate event ID: ${event.id}`);
         }
@@ -278,10 +302,187 @@ router.post(
           deleteEvent.run(event.id);
         }
       }
-      return res.status(204).json({message: "Events saved successfully."})
+      return res.status(204).json({ message: "Events saved successfully." });
     } catch (error) {
       console.error("Error saving events:", error);
       return res.status(500).json({ error: "Failed to save events." });
+    }
+  },
+);
+
+router.get("/meetings", authenticate, authorize("meetings", 1), (req, res) => {
+  try {
+    const offset = Number(req.query.offset ?? 0);
+
+    if (!Number.isInteger(offset) || offset < 0) {
+      return res.status(400).json({ error: "Invalid offset" });
+    }
+
+    const data = getMeetings(offset);
+
+    const meetings: Meeting[] = data.meetings;
+    const hasOlder: boolean = data.hasOlder;
+
+    meetings.forEach((meeting) => {
+      meeting.members = getMeetingDetails(meeting.id);
+    });
+
+    res.json({ meetings, hasOlder });
+  } catch (error) {
+    console.error("Error fetching meetings:", error);
+    res.status(500).json({ error: "Failed to fetch meetings" });
+  }
+});
+
+router.get(
+  "/meeting/:id",
+  authenticate,
+  authorize("meetings", 1),
+  (req, res) => {
+    const eventId = Number(req.params.id);
+
+    if (!Number.isInteger(eventId) || eventId <= 0) {
+      return res.status(400).json({ message: "Invalid meeting ID." });
+    }
+
+    try {
+      const meeting: Meeting | undefined = getMeetingById(eventId);
+
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found." });
+      }
+
+      meeting.members = getMeetingDetails(meeting.id);
+
+      return res.json({ meeting });
+    } catch (error) {
+      console.error("Error fetching meeting:", error);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  },
+);
+
+router.get("/get-groups", authenticate, (req, res) => {
+  try {
+    const groups: Group[] = getGroups();
+    return res.json(groups);
+  } catch (error) {
+    console.error("Error fetching groups:", error);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.post(
+  "/save-meeting",
+  authenticate,
+  authorize("meetings", 2),
+  (req, res) => {
+    try {
+      const eventId = req.body.eventId;
+      const members: MeetingMember[] = req.body.members;
+
+      // Restrict incoming body based on these rules
+      if (
+        !Number.isInteger(eventId) ||
+        members === undefined ||
+        members.length === 0
+      ) {
+        return res.status(400).json({ error: "Pass valid meeting data." });
+      }
+
+      // Lookup in db whether the meeting exists
+      if (!meetingExists(eventId)) {
+        return res.status(404).json({
+          error: "Meeting not found.",
+        });
+      }
+
+      const allowedMemberIds = new Set(
+        getEditableMeetingMembers(eventId, req.user.group_leader ?? null),
+      );
+
+      const submittedMemberIds = members.map((member) => member.id);
+
+      // Reject duplicate member ids
+      if (new Set(submittedMemberIds).size !== submittedMemberIds.length) {
+        return res.status(400).json({
+          error: "Duplicate members in request.",
+        });
+      }
+
+      // Reject members that user cannot edit
+      if (submittedMemberIds.some((id) => !allowedMemberIds.has(id))) {
+        return res.status(403).json({
+          error: "You are not allowed to edit these members.",
+        });
+      }
+
+      // Check member's data
+      const invalidMember = members.some(
+        (member) =>
+          !Number.isInteger(member.id) ||
+          ![null, true, false].includes(member.attendance) ||
+          ![null, true, false].includes(member.excused) ||
+          ![null, true, false].includes(member.was_late) ||
+          (member.meeting_points !== null &&
+            (!Number.isInteger(member.meeting_points) ||
+              member.meeting_points < 0 ||
+              member.meeting_points > 10)),
+      );
+
+      if (invalidMember) {
+        return res.status(400).json({
+          error: "Invalid member data.",
+        });
+      }
+
+      const saveAttendance = db.prepare(`
+        INSERT INTO event_attendance (
+            event_id,
+            member_id,
+            attendance,
+            excused,
+            was_late
+        )
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(event_id, member_id)
+        DO UPDATE SET
+            attendance = excluded.attendance,
+            excused = excluded.excused,
+            was_late = excluded.was_late
+      `);
+
+      const savePoints = db.prepare(`
+        INSERT INTO event_points (
+            event_id,
+            member_id,
+            meeting_points
+        )
+        VALUES (?, ?, ?)
+        ON CONFLICT(event_id, member_id)
+        DO UPDATE SET
+            meeting_points = excluded.meeting_points
+      `);
+
+      const saveMeetingTransaction = db.transaction(() => {
+        for (const member of members) {
+          saveAttendance.run(
+            eventId,
+            member.id,
+            member.attendance === null ? null : Number(member.attendance),
+            member.excused === null ? null : Number(member.excused),
+            member.was_late === null ? null : Number(member.was_late),
+          );
+
+          savePoints.run(eventId, member.id, member.meeting_points);
+        }
+      });
+
+      saveMeetingTransaction();
+      return res.status(204).json({ message: "Meeting saved successfully." });
+    } catch (error) {
+      console.error("Error saving meeting:", error);
+      return res.status(500).json({ error: "Failed to save meeting." });
     }
   },
 );

@@ -1,1 +1,7 @@
 - [] ml-navitems on mobile view, on window resize, the ml-navitems visibly slides out of the screen
+- [] in Meetings.tsx make links from <tr>s
+- [] merge Config and Database, because it is basically the same
+- [] add permissions to specific config actions, not to everything in config
+- [] add caching of meetings in Meetings.tsx so that after returning from MeetingDetail.tsx, user does not have to load them from db again
+- [] add shared types for frontend and backend
+- [] declare req.user in backend as AuthUser type from frontend/shared type

@@ -1,0 +1,80 @@
+.md-container {
+  display: flex;
+  width: fit-content;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.md-attendance-input-group {
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: 15px;
+  border: 1px solid var(--text);
+}
+
+.md-attendance-input {
+  display: none;
+}
+
+.md-attendance-label {
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  background: transparent;
+  transition: background 0.1s;
+}
+
+.md-attendance-label:not(:last-of-type) {
+  border-right: 1px solid var(--text);
+}
+
+.md-attendance-input:checked + .md-attendance-label {
+  background: var(--text);
+  color: black;
+}
+
+.md-attendance-input-group:has(input:disabled) {
+  border: 1px solid grey;
+}
+
+.md-attendance-input-group:has(input:disabled) .md-attendance-label {
+  color: grey;
+}
+
+.md-attendance-input-group:has(input:disabled)
+  .md-attendance-label:not(:last-of-type) {
+  border-right: 1px solid grey;
+}
+
+.md-attendance-input:checked
+  + .md-attendance-input:disabled
+  + .md-attendance-label {
+  background: grey;
+  color: var(--text);
+}
+
+td {
+  text-align: center;
+}
+
+td.invalid {
+  color: red;
+  box-shadow: 0 0 20px red;
+}
+
+.md-current-group {
+  margin: 0 0.5rem;
+}
+
+.md-unsaved-label {
+  color: red;
+  text-shadow: 0 0 20px red;
+  margin-left: 1rem;
+}
+
+.md-submit-container {
+  margin-bottom: 1rem;
+}
