@@ -40,6 +40,9 @@ export default function MeetingDetail() {
   const currentGroupIndex = kidsGroups.findIndex(
     (group) => group.id === groupShown,
   );
+  const canEdit: boolean =
+    (user?.permissions.meetings ?? permissionLevel.none) >=
+    permissionLevel.write;
 
   // If loaded meeting data wasn't passed from previous page, load from database
   useEffect(() => {
@@ -253,7 +256,7 @@ export default function MeetingDetail() {
           <div className="md-submit-container">
             <button
               onClick={saveMeeting}
-              disabled={synced || invalidPoints.size > 0}
+              disabled={synced || invalidPoints.size > 0 || !canEdit}
             >
               Uložit schůzku
             </button>
@@ -298,8 +301,9 @@ export default function MeetingDetail() {
                               ) === 0
                             }
                             disabled={
-                              groupShown !== user?.group_leader &&
-                              meeting.type_id === 1
+                              (groupShown !== user?.group_leader &&
+                                meeting.type_id === 1) ||
+                              !canEdit
                             }
                             onChange={() => {
                               setMemberAttendance(member.id, 0);
@@ -325,8 +329,9 @@ export default function MeetingDetail() {
                               ) === 5
                             }
                             disabled={
-                              groupShown !== user?.group_leader &&
-                              meeting.type_id === 1
+                              (groupShown !== user?.group_leader &&
+                                meeting.type_id === 1) ||
+                              !canEdit
                             }
                             onChange={() => {
                               setMemberAttendance(member.id, 5);
@@ -352,8 +357,9 @@ export default function MeetingDetail() {
                               ) === 8
                             }
                             disabled={
-                              groupShown !== user?.group_leader &&
-                              meeting.type_id === 1
+                              (groupShown !== user?.group_leader &&
+                                meeting.type_id === 1) ||
+                              !canEdit
                             }
                             onChange={() => setMemberAttendance(member.id, 8)}
                           />
@@ -376,8 +382,9 @@ export default function MeetingDetail() {
                               ) === 10
                             }
                             disabled={
-                              groupShown !== user?.group_leader &&
-                              meeting.type_id === 1
+                              (groupShown !== user?.group_leader &&
+                                meeting.type_id === 1) ||
+                              !canEdit
                             }
                             onChange={() => setMemberAttendance(member.id, 10)}
                           />
@@ -391,8 +398,7 @@ export default function MeetingDetail() {
                       </td>
                       <td
                         contentEditable={
-                          (user?.permissions.meetings ??
-                            permissionLevel.none) >= permissionLevel.write &&
+                          canEdit &&
                           (groupShown == user?.group_leader ||
                             meeting.type_id === 2)
                         }
