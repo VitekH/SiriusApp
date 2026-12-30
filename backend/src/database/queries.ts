@@ -54,14 +54,29 @@ type MeetingMember = {
   excused: boolean | null;
   was_late: boolean | null;
   meeting_points: number | null;
-}
+};
 
 type Group = {
   id: number;
   name: string;
   is_kids: boolean;
   sort_order: number;
-}
+};
+
+type Transaction = {
+  id: number;
+  transaction_number: string | null;
+  date: string;
+  description: string;
+  amount: number;
+  account_id: number;
+  type_id: number;
+  paid_by: string | null;
+  grant_funded: boolean;
+  grant_amount: number;
+  grant_measure: string | null;
+  grant_description: string | null;
+};
 
 export function getUserByUsername(username: string): DatabaseUser | undefined {
   return db
@@ -175,7 +190,9 @@ export function getMeetings(offset = 0) {
 }
 
 export function getMeetingById(eventId: number) {
-  return db.prepare(`
+  return db
+    .prepare(
+      `
     SELECT
         events.id,
         events.title,
@@ -186,11 +203,15 @@ export function getMeetingById(eventId: number) {
     WHERE events.id = ?
       AND events.is_canceled = 0
       AND events.type_id IN (1, 2)
-  `).get(eventId) as MeetingDb | undefined
+  `,
+    )
+    .get(eventId) as MeetingDb | undefined;
 }
 
 export function getMeetingDetails(eventId: number) {
-    const members = db.prepare(`
+  const members = db
+    .prepare(
+      `
         SELECT
             members.id,
             members.first_name,
@@ -213,17 +234,21 @@ export function getMeetingDetails(eventId: number) {
         WHERE members.is_active = 1
             AND groups.is_kids = 1
             AND events.type_id IN (1,2)
-    `).all(eventId) as MeetingMember[];
-    return members.map((member) => ({
-        ...member,
-        attendance: member.attendance === null ? null : Boolean(member.attendance),
-        excused: member.excused === null ? null : Boolean(member.excused),
-        was_late: member.was_late === null ? null : Boolean(member.was_late),
-    }));
+    `,
+    )
+    .all(eventId) as MeetingMember[];
+  return members.map((member) => ({
+    ...member,
+    attendance: member.attendance === null ? null : Boolean(member.attendance),
+    excused: member.excused === null ? null : Boolean(member.excused),
+    was_late: member.was_late === null ? null : Boolean(member.was_late),
+  }));
 }
 
 export function getGroups() {
-    const groups = db.prepare(`
+  const groups = db
+    .prepare(
+      `
         SELECT
             groups.id,
             groups.name,
@@ -231,32 +256,64 @@ export function getGroups() {
             groups.sort_order
         FROM groups
         ORDER BY groups.sort_order
-    `).all() as Group[];
-    return groups.map((group) => ({
-      ...group,
-      is_kids: Boolean(group.is_kids),
-    }))
+    `,
+    )
+    .all() as Group[];
+  return groups.map((group) => ({
+    ...group,
+    is_kids: Boolean(group.is_kids),
+  }));
+}
+
+export function getDocumentTypes() {
+  return db
+    .prepare(
+      `
+        SELECT *
+        FROM document_types
+        ORDER BY id ASC
+    `,
+    )
+    .all() as { id: number; name: string; label: string }[];
+}
+
+export function getBankAccounts() {
+  return db
+    .prepare(
+      `
+        SELECT *
+        FROM bank_accounts
+        ORDER BY id ASC
+    `,
+    )
+    .all() as { id: number; name: string; label: string; balance: number }[];
 }
 
 export function meetingExists(eventId: number): boolean {
-    const meeting = db.prepare(`
+  const meeting = db
+    .prepare(
+      `
         SELECT events.id
         FROM events
         JOIN event_types ON events.type_id = event_types.id
         WHERE events.id = ?
           AND event_types.id IN (1,2)
           AND events.is_canceled = 0
-    `).get(eventId);
+    `,
+    )
+    .get(eventId);
 
-    return meeting !== undefined;
+  return meeting !== undefined;
 }
 
 // Returns list of member ids that user can edit
 export function getEditableMeetingMembers(
-    eventId: number,
-    groupId: number | null,
+  eventId: number,
+  groupId: number | null,
 ): number[] {
-    const members = db.prepare(`
+  const members = db
+    .prepare(
+      `
         SELECT members.id
         FROM members
         JOIN groups ON groups.id = members.group_id
@@ -272,7 +329,86 @@ export function getEditableMeetingMembers(
                     AND members.group_id = ?
                 )
             )
-    `).all(eventId, groupId) as { id: number }[];
+    `,
+    )
+    .all(eventId, groupId) as { id: number }[];
 
-    return members.map((member) => member.id);
+  return members.map((member) => member.id);
+}
+
+export function getTransactions(limit: number, offset: number) {
+  const transactions = db
+    .prepare(
+      `SELECT *
+       FROM transactions
+       ORDER BY date DESC, id DESC
+       LIMIT ? OFFSET ?`,
+    )
+    .all(limit+1, offset) as Transaction[];
+  return {
+    transactions: transactions.slice(0, limit).map((transaction) => ({
+      ...transaction,
+      grant_funded: Boolean(transaction.grant_funded),
+    })),
+    hasMore: transactions.length > limit,
+  };
+}
+
+export function updateFinanceTransactions(
+  transactions: Transaction[],
+) {
+  const update = db.prepare(`
+    UPDATE transactions
+    SET
+      date = ?,
+      description = ?,
+      amount = ?,
+      account_id = ?,
+      type_id = ?,
+      paid_by = ?,
+      grant_funded = ?
+    WHERE id = ?
+  `);
+
+  const updateMany = db.transaction(
+    (transactions: Transaction[]) => {
+      for (const transaction of transactions) {
+        update.run(
+          transaction.date,
+          transaction.description,
+          transaction.amount,
+          transaction.account_id,
+          transaction.type_id,
+          transaction.paid_by,
+          transaction.grant_funded ? 1 : 0,
+          transaction.id,
+        );
+      }
+    },
+  );
+
+  updateMany(transactions);
+}
+
+export function updateTreasuryTransactions(
+  transactions: Transaction[],
+): void {
+  const update = db.prepare(`
+    UPDATE transactions
+    SET transaction_number = ?
+    WHERE id = ?
+  `);
+
+  const updateMany = db.transaction(
+    (transactions: Transaction[]) => {
+      for (const transaction of transactions) {
+        update.run(
+          transaction.transaction_number,
+          transaction.id,
+        );
+      }
+    },
+  );
+
+  updateMany(transactions);
 }

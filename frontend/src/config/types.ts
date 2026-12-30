@@ -70,3 +70,31 @@ export interface Group {
   is_kids: boolean;
   sort_order: number;
 }
+
+export type Transaction = {
+  id: number;
+  transaction_number: string | null;
+  date: string;
+  description: string;
+  amount: number;
+  account_id: number;
+  type_id: number;
+  paid_by: string | null;
+  grant_funded: boolean;
+  grant_amount: number;
+  grant_measure: string | null;
+  grant_description: string | null;
+}
+
+export type BankAccount = {
+  id: number;
+  name: string;
+  label: string;
+  balance: number;
+}
+
+export type DocumentType = {
+  id: number;
+  name: string;
+  label: string;
+}

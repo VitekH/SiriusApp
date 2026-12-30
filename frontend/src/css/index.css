@@ -90,11 +90,13 @@ input {
   border-radius: 3px;
   width: 200px;
   color: var(--text);
+  cursor: pointer;
 }
 
 input:disabled {
   border: 1px solid gray;
   color: gray;
+  cursor: default;
 }
 
 /* Chrome, Safari, Edge, Opera */
@@ -158,18 +160,20 @@ button:disabled {
 
 select {
   color: var(--text);
-  border: 1px solid var(--text);
-  border-radius: 3px;
+  border: 0;
   padding-left: 0.25rem;
   padding-right: 0.25rem;
   width: fit-content;
+  text-align: center;
   background: transparent;
   font: inherit;
+  cursor: pointer;
 }
 
 select:disabled {
   color: gray;
   border-color: gray;
+  cursor: default;
 }
 
 a {

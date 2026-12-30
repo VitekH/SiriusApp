@@ -17,10 +17,9 @@
   border: 0;
   font: inherit;
   width: 10ch;
+  text-align: center;
 }
-.cc-select {
-  border: 0;
-}
+
 .cc-centered-td {
   text-align: center;
   vertical-align: middle;

@@ -10,6 +10,11 @@ import {
   getGroups,
   meetingExists,
   getEditableMeetingMembers,
+  getTransactions,
+  getDocumentTypes,
+  getBankAccounts,
+  updateFinanceTransactions,
+  updateTreasuryTransactions,
 } from "../database/queries.js";
 import type { DatabaseEvent } from "../database/queries.js";
 
@@ -49,6 +54,21 @@ interface Group {
   is_kids: boolean;
   sort_order: number;
 }
+
+interface Transaction {
+  id: number;
+  transaction_number: string | null;
+  date: string;
+  description: string;
+  amount: number;
+  account_id: number;
+  type_id: number;
+  paid_by: string | null;
+  grant_funded: boolean;
+  grant_amount: number;
+  grant_measure: string | null;
+  grant_description: string | null;
+};
 
 router.get(
   "/get-permissions",
@@ -372,6 +392,26 @@ router.get("/get-groups", authenticate, (req, res) => {
   }
 });
 
+router.get("/get-document-types", authenticate, (req, res) => {
+  try {
+    const documentTypes: {id: number, name: string, label: string}[] = getDocumentTypes();
+    return res.json(documentTypes);
+  } catch (error) {
+    console.error("Error fetching document types:", error);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.get("/get-bank-accounts", authenticate, (req, res) => {
+  try {
+    const bankAccounts: {id: number, name: string, label: string, balance: number}[] = getBankAccounts();
+    return res.json(bankAccounts);
+  } catch (error) {
+    console.error("Error fetching bank accounts:", error);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+});
+
 router.post(
   "/save-meeting",
   authenticate,
@@ -487,4 +527,89 @@ router.post(
   },
 );
 
+router.get(
+  "/get-transactions",
+  authenticate,
+  authorize("finance", 1),
+  (req, res) => {
+    try {
+      const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
+      const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
+
+      if (
+        !Number.isInteger(limit) ||
+        limit <= 0 ||
+        !Number.isInteger(offset) ||
+        offset < 0
+      ) {
+        return res.status(400).json({ message: "Invalid limit or offset." });
+      }
+
+      const { transactions, hasMore } = getTransactions(limit, offset);
+
+      return res.json({transactions, hasMore});
+    } catch (error) {
+      console.error("Error fetching transactions:", error);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  },
+);
+
+router.put(
+  "/update-finance-transactions",
+  authenticate,
+  authorize("finance", 2),
+  (req, res) => {
+    try {
+      const transactions: Transaction[] = req.body;
+
+      if (!Array.isArray(transactions) || transactions.length === 0) {
+        return res.status(400).json({
+          message: "Invalid transactions.",
+        });
+      }
+
+      updateFinanceTransactions(transactions);
+
+      return res.status(204).json({
+        message: "Finance transactions updated successfully.",
+      });
+    } catch (error) {
+      console.error("Error updating finance transactions:", error);
+
+      return res.status(500).json({
+        message: "Internal server error.",
+      });
+    }
+  },
+);
+
+router.put(
+  "/update-treasury-transactions",
+  authenticate,
+  authorize("treasury", 2),
+  (req, res) => {
+    try {
+      const transactions: Transaction[] = req.body;
+
+      if (!Array.isArray(transactions) || transactions.length === 0) {
+        return res.status(400).json({
+          message: "Invalid transactions.",
+        });
+      }
+
+      updateTreasuryTransactions(transactions);
+
+      return res.status(204).json({
+        message: "Transaction numbers updated successfully.",
+      });
+    } catch (error) {
+      console.error("Error updating transaction numbers:", error);
+
+      return res.status(500).json({
+        message: "Internal server error.",
+      });
+    }
+  },
+);
 export default router;

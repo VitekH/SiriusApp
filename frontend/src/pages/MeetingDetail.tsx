@@ -48,7 +48,7 @@ export default function MeetingDetail() {
   useEffect(() => {
     if (meeting) return;
 
-    async function fetchMeeting() {
+    const fetchMeeting = async () => {
       const response = await fetch(`/api/database/meeting/${id}`, {
         credentials: "include",
       });
@@ -58,7 +58,7 @@ export default function MeetingDetail() {
       const data = await response.json();
       setMeeting(data.meeting);
       setDatabaseMeeting(data.meeting);
-    }
+    };
 
     fetchMeeting();
   }, [id, meeting]);
@@ -253,17 +253,19 @@ export default function MeetingDetail() {
           <h2>
             {meeting.title} {formatISOToCzech(meeting.start_date)}
           </h2>
-          <div className="md-submit-container">
-            <button
-              onClick={saveMeeting}
-              disabled={synced || invalidPoints.size > 0 || !canEdit}
-            >
-              Uložit schůzku
-            </button>
-            {!synced && (
-              <span className="md-unsaved-label">Neuložené změny</span>
-            )}
-          </div>
+          {canEdit && (
+            <div className="md-submit-container">
+              <button
+                onClick={saveMeeting}
+                disabled={synced || invalidPoints.size > 0}
+              >
+                Uložit schůzku
+              </button>
+              {!synced && (
+                <span className="md-unsaved-label">Neuložené změny</span>
+              )}
+            </div>
+          )}
           <div className="md-container">
             <table>
               <thead>
