@@ -7,8 +7,10 @@ import {
 } from "../config/types";
 import { useAuth } from "../auth/AuthContext";
 import {
+  crownToPenny,
   formatDateToISO,
   formatISOToDate,
+  pennyToCrown,
   selectContent,
 } from "../config/utils";
 import { DatePicker, registerLocale } from "react-datepicker";
@@ -175,8 +177,7 @@ export default function Finance() {
         break;
 
       case "amount":
-        console.log(value);
-        isValid = /^\d+$/.test(String(value));
+        isValid = /^(\d+)(\,|\.)?(\d{0,2})$/.test(String(value));
         break;
 
       case "account_id":
@@ -354,20 +355,23 @@ export default function Finance() {
                     suppressContentEditableWarning
                     spellCheck={false}
                     onFocus={(event) => {
-                      event.currentTarget.textContent = String(
+                      event.currentTarget.textContent = pennyToCrown(
                         transaction.amount,
                       );
                       selectContent(event.currentTarget);
                     }}
                     onBlur={(event) => {
-                      const value = Number(
-                        event.currentTarget.textContent?.trim() || 0,
+                      const amountString =
+                        event.currentTarget.textContent?.trim() || "0,00";
+                      handleCellBlur(event, "amount", amountString);
+                      updateField(
+                        transaction.id,
+                        "amount",
+                        crownToPenny(amountString),
                       );
-                      handleCellBlur(event, "amount", value);
-                      updateField(transaction.id, "amount", value);
-                      event.currentTarget.textContent = `${value} Kč`;
+                      event.currentTarget.textContent = `${amountString} Kč`;
                     }}
-                  >{`${transaction.amount} Kč`}</td>
+                  >{`${pennyToCrown(transaction.amount)} Kč`}</td>
 
                   <td>
                     <select

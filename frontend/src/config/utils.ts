@@ -23,3 +23,11 @@ export function selectContent(element: HTMLElement) {
   selection?.removeAllRanges();
   selection?.addRange(range);
 }
+
+export function pennyToCrown(amount: number): string {
+  return (amount / 100).toFixed(2).replace(".", ",");
+}
+
+export function crownToPenny(amount: string): number {
+  return Math.round(Number(amount.replace(",", ".")) * 100);
+}
