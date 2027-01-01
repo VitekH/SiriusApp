@@ -298,7 +298,7 @@ export default function ConfigCalendar() {
                     <td>
                       <DatePicker
                         name="date"
-                        className="cc-datepicker"
+                        className="datepicker"
                         selected={
                           newEvent?.start_date
                             ? formatISOToDate(newEvent?.start_date)
@@ -335,7 +335,7 @@ export default function ConfigCalendar() {
                     <td>
                       <DatePicker
                         name="date"
-                        className="cc-datepicker"
+                        className="datepicker"
                         selected={
                           newEvent?.end_date
                             ? formatISOToDate(newEvent?.end_date)
@@ -369,7 +369,6 @@ export default function ConfigCalendar() {
                     </td>
                     <td>
                       <select
-                        className="cc-select"
                         value={newEvent?.type_id ?? ""}
                         onChange={(e) => {
                           const typeId = Number(e.target.value);
@@ -405,7 +404,7 @@ export default function ConfigCalendar() {
                     >
                       {newEvent ? newEvent.title : ""}
                     </td>
-                    <td className="cc-centered-td">
+                    <td>
                       <button onClick={addEvent}>Přidat</button>
                     </td>
                   </tr>
@@ -422,7 +421,7 @@ export default function ConfigCalendar() {
                 Uložit plán akcí
               </button>
               {!synced && (
-                <span className="cc-unsaved-label">Neuložené změny</span>
+                <span className="unsaved-label">Neuložené změny</span>
               )}
             </div>
           )}
@@ -448,7 +447,7 @@ export default function ConfigCalendar() {
                   return (
                     <Fragment key={event.tempId}>
                       {currentMonthYear !== previousMonthYear && (
-                        <tr className="cc-month-header">
+                        <tr>
                           <th colSpan={6}>
                             {new Date(
                               `${currentMonthYear}-01`,
@@ -465,7 +464,7 @@ export default function ConfigCalendar() {
                           {canEdit ? (
                             <DatePicker
                               name="date"
-                              className="cc-datepicker"
+                              className="datepicker"
                               selected={formatISOToDate(event.start_date)}
                               onChange={(date: Date | null) => {
                                 if (!date) return;
@@ -500,7 +499,7 @@ export default function ConfigCalendar() {
                           {canEdit ? (
                             <DatePicker
                               name="date"
-                              className="cc-datepicker"
+                              className="datepicker"
                               selected={formatISOToDate(event.end_date)}
                               onChange={(date: Date | null) => {
                                 if (!date) return;
@@ -533,7 +532,6 @@ export default function ConfigCalendar() {
                         <td>
                           {canEdit ? (
                             <select
-                              className="cc-select"
                               value={event.type_id}
                               onChange={(e) => {
                                 const selectedTypeId = Number(e.target.value);
@@ -615,7 +613,7 @@ export default function ConfigCalendar() {
                             }}
                           />
                         </td>
-                        <td className="cc-centered-td">
+                        <td>
                           <button
                             disabled={!canEdit}
                             onClick={() => {

@@ -262,7 +262,7 @@ export default function MeetingDetail() {
                 Uložit schůzku
               </button>
               {!synced && (
-                <span className="md-unsaved-label">Neuložené změny</span>
+                <span className="unsaved-label">Neuložené změny</span>
               )}
             </div>
           )}

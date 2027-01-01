@@ -165,11 +165,11 @@ export default function User() {
               value={newPasswordConfirm}
               onChange={(e) => setNewPasswordConfirm(e.target.value)}
               name="new-password-confirm"
-              className={showPasswordError ? "u-invalid" : ""}
+              className={showPasswordError ? "invalid" : ""}
             />
 
             {showPasswordError && (
-              <label htmlFor="new-password-confirm" className="u-invalid-text">
+              <label htmlFor="new-password-confirm" className="invalid-text">
                 Hesla se neshodují
               </label>
             )}

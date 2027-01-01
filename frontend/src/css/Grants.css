@@ -1,0 +1,23 @@
+.g-transactions-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.g-load-more {
+  align-self: center;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.g-load-more:hover {
+  color: grey;
+}
+
+.g-load-more:active,
+.g-load-more:disabled {
+  border: 0;
+}

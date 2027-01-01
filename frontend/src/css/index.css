@@ -190,17 +190,34 @@ table {
   table-layout: fixed;
 }
 
-table th,
-table td {
+th,
+td {
   border: 1px solid var(--text);
   padding: 0.3rem 0.5rem;
   height: 1.5rem;
   white-space: nowrap;
+  text-align: center;
+  vertical-align: middle;
 }
 
-table th {
+th {
   font-weight: 600;
   color: var(--text);
+}
+
+td.invalid {
+  color: red;
+  box-shadow: 0 0 20px red;
+}
+
+td.invalid select,
+.invalid-text {
+  color: red;
+  text-shadow: 0 0 10px red;
+}
+
+td.disabled {
+  color: grey;
 }
 
 .table-container {
@@ -213,4 +230,21 @@ table th {
 
 .table-container::-webkit-scrollbar {
   display: none;
+}
+
+.datepicker {
+  border: 0;
+  font: inherit;
+  width: 10ch;
+  text-align: center;
+}
+
+.datepicker:disabled {
+  border: 0;
+}
+
+.unsaved-label {
+  color: red;
+  text-shadow: 0 0 20px red;
+  margin-left: 1rem;
 }

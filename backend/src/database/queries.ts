@@ -74,8 +74,9 @@ type Transaction = {
   paid_by: string | null;
   grant_funded: boolean;
   grant_amount: number;
-  grant_measure: string | null;
   grant_description: string | null;
+  grant_measure: number | null;
+  only_treasury: boolean;
 };
 
 export function getUserByUsername(username: string): DatabaseUser | undefined {
@@ -289,6 +290,18 @@ export function getBankAccounts() {
     .all() as { id: number; name: string; label: string; balance: number }[];
 }
 
+export function getGrantMeasures() {
+  return db
+    .prepare(
+      `
+        SELECT *
+        FROM grant_measures
+        ORDER BY id ASC
+    `,
+    )
+    .all() as { id: number; name: string; label: string }[];
+}
+
 export function meetingExists(eventId: number): boolean {
   const meeting = db
     .prepare(
@@ -336,19 +349,30 @@ export function getEditableMeetingMembers(
   return members.map((member) => member.id);
 }
 
-export function getTransactions(limit: number, offset: number) {
+export function getTransactions(limit: number, offset: number, grant_funded: boolean | null, only_treasury: boolean | null) {
   const transactions = db
     .prepare(
       `SELECT *
        FROM transactions
+       WHERE (? IS NULL OR grant_funded = ?)
+         AND (? IS NULL OR only_treasury = ?)
        ORDER BY date DESC, id DESC
        LIMIT ? OFFSET ?`,
     )
-    .all(limit+1, offset) as Transaction[];
+    .all(
+      grant_funded === null ? null : Number(grant_funded),
+      grant_funded === null ? null : Number(grant_funded),
+      only_treasury === null ? null : Number(only_treasury),
+      only_treasury === null ? null : Number(only_treasury),
+      limit + 1,
+      offset,
+    ) as Transaction[];
+  
   return {
     transactions: transactions.slice(0, limit).map((transaction) => ({
       ...transaction,
       grant_funded: Boolean(transaction.grant_funded),
+      only_treasury: Boolean(transaction.only_treasury),
     })),
     hasMore: transactions.length > limit,
   };
@@ -381,6 +405,34 @@ export function updateFinanceTransactions(
           transaction.type_id,
           transaction.paid_by,
           transaction.grant_funded ? 1 : 0,
+          transaction.id,
+        );
+      }
+    },
+  );
+
+  updateMany(transactions);
+}
+
+export function updateGrantsTransactions(
+  transactions: Transaction[],
+) {
+  const update = db.prepare(`
+    UPDATE transactions
+    SET
+      grant_description = ?,
+      grant_amount = ?,
+      grant_measure = ?
+    WHERE id = ?
+  `);
+
+  const updateMany = db.transaction(
+    (transactions: Transaction[]) => {
+      for (const transaction of transactions) {
+        update.run(
+          transaction.grant_description,
+          transaction.grant_amount,
+          transaction.grant_measure,
           transaction.id,
         );
       }

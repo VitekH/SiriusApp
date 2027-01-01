@@ -8,6 +8,9 @@ import {
 import { useAuth } from "../auth/AuthContext";
 import {
   crownToPenny,
+  fetchBankAccounts,
+  fetchDocumentTypes,
+  fetchTransactions,
   formatDateToISO,
   formatISOToDate,
   pennyToCrown,
@@ -30,6 +33,8 @@ type EditableField =
   | "paid_by"
   | "grant_funded";
 
+type InvalidTransactionFields = Record<number, Set<EditableField>>;
+
 export default function Finance() {
   const { user } = useAuth();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -47,51 +52,42 @@ export default function Finance() {
   const [documentTypes, setDocumentTypes] = useState<DocumentType[]>([]);
   const [synced, setSynced] = useState<boolean>(true);
   const [hasMore, setHasMore] = useState<boolean>(false);
+  const [invalidFields, setInvalidFields] = useState<InvalidTransactionFields>(
+    {},
+  );
 
   useEffect(() => {
-    const fetchBankAccounts = async () => {
-      setLoading(true);
-      try {
-        const response = await fetch("/api/database/get-bank-accounts", {
-          credentials: "include",
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP error: ${response.status}`);
-        }
-
-        const data: BankAccount[] = await response.json();
-        setBankAccounts(data);
-      } catch (error) {
-        console.error("Failed to fetch bank accounts:", error);
-      } finally {
-        setLoading(false);
+    async function loadFromDb() {
+      // Fetch the latest 5 transactions
+      const data = await fetchTransactions(5, 0, null, false);
+      if (data) {
+        setHasMore(data.hasMore);
+        setTransactions((prev) => [
+          ...prev,
+          ...data.transactions.filter(
+            (transaction) => !prev.some((item) => item.id === transaction.id),
+          ),
+        ]);
+        setDatabaseTransactions((prev) => [
+          ...prev,
+          ...data.transactions.filter(
+            (transaction) => !prev.some((item) => item.id === transaction.id),
+          ),
+        ]);
       }
-    };
-    const fetchDocumentTypes = async () => {
-      setLoading(true);
-      try {
-        const response = await fetch("/api/database/get-document-types", {
-          credentials: "include",
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP error: ${response.status}`);
-        }
-
-        const data: DocumentType[] = await response.json();
-        setDocumentTypes(data);
-      } catch (error) {
-        console.error("Failed to fetch document types:", error);
-      } finally {
-        setLoading(false);
+      // Fetch bank accounts
+      const accounts = await fetchBankAccounts();
+      if (accounts) {
+        setBankAccounts(accounts);
       }
-    };
-
-    // Fetch the latest 5 transactions
-    fetchTransactions();
-    fetchBankAccounts();
-    fetchDocumentTypes();
+      // Fetch document types
+      const types = await fetchDocumentTypes();
+      if (types) {
+        setDocumentTypes(types);
+      }
+      setLoading(false);
+    }
+    loadFromDb();
   }, []);
 
   // Compares transactions in db and current changes made, sets synced state
@@ -104,44 +100,6 @@ export default function Finance() {
         JSON.stringify(sortById(databaseTransactions)),
     );
   }, [transactions, databaseTransactions]);
-
-  const fetchTransactions = async (limit: number = 5, offset: number = 0) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        limit: String(limit),
-        offset: String(offset),
-      });
-      const response = await fetch(`/api/database/get-transactions?${params}`, {
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error: ${response.status}`);
-      }
-
-      const data: { transactions: Transaction[]; hasMore: boolean } =
-        await response.json();
-
-      setHasMore(data.hasMore);
-      setTransactions((prev) => [
-        ...prev,
-        ...data.transactions.filter(
-          (transaction) => !prev.some((item) => item.id === transaction.id),
-        ),
-      ]);
-      setDatabaseTransactions((prev) => [
-        ...prev,
-        ...data.transactions.filter(
-          (transaction) => !prev.some((item) => item.id === transaction.id),
-        ),
-      ]);
-    } catch (error) {
-      console.error("Failed to fetch transactions:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const updateField = (
     transactionId: number,
@@ -158,32 +116,33 @@ export default function Finance() {
   };
 
   const handleCellBlur = (
-    event:
-      | React.FocusEvent<HTMLTableCellElement>
-      | React.ChangeEvent<HTMLSelectElement>,
+    transaction: Transaction,
     field: EditableField,
-    value: string | number | boolean | null,
-  ) => {
-    if (value === null) {
-      event.currentTarget.classList.add("invalid");
-      return;
-    }
-    let isValid = true;
+    value: string | number | boolean,
+  ): boolean => {
+    let isValid = false;
+    let paidByIsValid: boolean | null = null;
 
     switch (field) {
       case "transaction_number":
       case "description":
-        isValid = String(value).length > 0;
+        isValid = String(value).trim().length > 0;
         break;
 
       case "amount":
-        isValid = /^(\d+)(\,|\.)?(\d{0,2})$/.test(String(value));
+        isValid = /^\d+$/.test(String(value));
         break;
 
       case "account_id":
         isValid =
           /^\d+$/.test(String(value)) &&
           bankAccounts.some((account) => account.id === Number(value));
+
+        if (isValid) {
+          paidByIsValid =
+            Number(value) !== 4 ||
+            String(transaction.paid_by ?? "").trim().length > 0;
+        }
         break;
 
       case "type_id":
@@ -191,8 +150,44 @@ export default function Finance() {
           /^\d+$/.test(String(value)) &&
           documentTypes.some((type) => type.id === Number(value));
         break;
+
+      case "paid_by":
+        isValid =
+          transaction.account_id !== 4 || String(value).trim().length > 0;
+        break;
     }
-    event.currentTarget.classList.toggle("invalid", !isValid);
+
+    setInvalidFields((prev) => {
+      const updated = { ...prev };
+      const fields = new Set(updated[transaction.id] ?? []);
+
+      const updateFieldValidity = (
+        fieldName: EditableField,
+        valid: boolean,
+      ) => {
+        if (valid) {
+          fields.delete(fieldName);
+        } else {
+          fields.add(fieldName);
+        }
+      };
+
+      updateFieldValidity(field, isValid);
+
+      if (paidByIsValid !== null) {
+        updateFieldValidity("paid_by", paidByIsValid);
+      }
+
+      if (fields.size === 0) {
+        delete updated[transaction.id];
+      } else {
+        updated[transaction.id] = fields;
+      }
+
+      return updated;
+    });
+
+    return isValid;
   };
 
   const saveChanges = async () => {
@@ -212,20 +207,23 @@ export default function Finance() {
     if (changedTransactions.length === 0) return;
 
     try {
-      const financeResponse = await fetch(
-        "/api/database/update-finance-transactions",
-        {
-          method: "PUT",
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
+      if (canEditFinance) {
+        const financeResponse = await fetch(
+          "/api/database/update-finance-transactions",
+          {
+            method: "PUT",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(changedTransactions),
           },
-          body: JSON.stringify(changedTransactions),
-        },
-      );
+        );
 
-      if (!financeResponse.ok) {
-        throw new Error(`HTTP error: ${financeResponse.status}`);
+        if (!financeResponse.ok) {
+          alert("Nepodařilo se uložit změny.");
+          throw new Error(`HTTP error: ${financeResponse.status}`);
+        }
       }
 
       if (canEditTreasury) {
@@ -242,6 +240,7 @@ export default function Finance() {
         );
 
         if (!treasuryResponse.ok) {
+          alert("Nepodařilo se uložit změny.");
           throw new Error(`HTTP error: ${treasuryResponse.status}`);
         }
       }
@@ -267,188 +266,239 @@ export default function Finance() {
         <div className="f-transactions-container">
           {canEditFinance && (
             <div>
-              <button onClick={saveChanges} disabled={synced}>
+              <button
+                onClick={saveChanges}
+                disabled={synced || Object.keys(invalidFields).length > 0}
+              >
                 Uložit změny
               </button>
               {!synced && (
-                <span className="f-unsaved-label">Neuložené změny</span>
+                <span className="unsaved-label">Neuložené změny</span>
               )}
             </div>
           )}
-          <table>
-            <thead>
-              <tr>
-                <th>Číslo dokladu</th>
-                <th>Datum</th>
-                <th>Popis</th>
-                <th>Částka</th>
-                <th>Účet</th>
-                <th>Typ dokladu</th>
-                <th>Platil</th>
-                <th>Hrazeno z grantů</th>
-                <th>Soubory</th>
-              </tr>
-            </thead>
+          <div className="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Číslo dokladu</th>
+                  <th>Datum</th>
+                  <th>Popis</th>
+                  <th>Částka</th>
+                  <th>Účet</th>
+                  <th>Typ dokladu</th>
+                  <th>Platil</th>
+                  <th>Z grantů</th>
+                  <th>Soubory</th>
+                </tr>
+              </thead>
 
-            <tbody>
-              {transactions.map((transaction) => (
-                <tr key={transaction.id}>
-                  <td
-                    contentEditable={canEditTreasury}
-                    suppressContentEditableWarning
-                    spellCheck={false}
-                    onBlur={(event) => {
-                      const value =
-                        event.currentTarget.textContent.trim() || null;
-                      handleCellBlur(event, "transaction_number", value);
-                      updateField(transaction.id, "transaction_number", value);
-                    }}
-                    onFocus={(event) => selectContent(event.currentTarget)}
-                    className={canEditTreasury ? "" : "f-td-disabled"}
-                  >
-                    {transaction.transaction_number}
-                  </td>
-                  <td>
-                    <DatePicker
-                      name="date"
-                      className="f-datepicker"
-                      selected={
-                        transaction.date
-                          ? formatISOToDate(transaction.date)
-                          : null
-                      }
-                      onChange={(date: Date | null) => {
-                        if (!date) return;
-
+              <tbody>
+                {transactions.map((transaction) => (
+                  <tr key={transaction.id}>
+                    <td
+                      contentEditable={canEditTreasury}
+                      suppressContentEditableWarning
+                      spellCheck={false}
+                      onBlur={(event) => {
+                        const value = event.currentTarget.textContent.trim();
+                        handleCellBlur(
+                          transaction,
+                          "transaction_number",
+                          value,
+                        );
                         updateField(
                           transaction.id,
-                          "date",
-                          formatDateToISO(date),
+                          "transaction_number",
+                          value || null,
                         );
                       }}
-                      openToDate={new Date()}
-                      dateFormat="dd.MM.yyyy"
-                      placeholderText="dd.mm.yyyy"
-                      locale={"cs"}
-                      required={true}
-                      disabled={!canEditFinance}
-                    />
-                  </td>
-
-                  <td
-                    contentEditable={canEditFinance}
-                    suppressContentEditableWarning
-                    spellCheck={false}
-                    onBlur={(event) => {
-                      const value =
-                        event.currentTarget.textContent.trim() || null;
-                      handleCellBlur(event, "description", value);
-                      updateField(transaction.id, "description", value);
-                    }}
-                    onFocus={(event) => selectContent(event.currentTarget)}
-                  >
-                    {transaction.description}
-                  </td>
-
-                  <td
-                    contentEditable={canEditFinance}
-                    suppressContentEditableWarning
-                    spellCheck={false}
-                    onFocus={(event) => {
-                      event.currentTarget.textContent = pennyToCrown(
-                        transaction.amount,
-                      );
-                      selectContent(event.currentTarget);
-                    }}
-                    onBlur={(event) => {
-                      const amountString =
-                        event.currentTarget.textContent?.trim() || "0,00";
-                      handleCellBlur(event, "amount", amountString);
-                      updateField(
-                        transaction.id,
-                        "amount",
-                        crownToPenny(amountString),
-                      );
-                      event.currentTarget.textContent = `${amountString} Kč`;
-                    }}
-                  >{`${pennyToCrown(transaction.amount)} Kč`}</td>
-
-                  <td>
-                    <select
-                      disabled={!canEditFinance}
-                      onChange={(event) => {
-                        const value = Number(event.target.value);
-                        handleCellBlur(event, "account_id", value);
-                        updateField(transaction.id, "account_id", value);
-                      }}
-                      value={transaction.account_id}
+                      onFocus={(event) => selectContent(event.currentTarget)}
+                      className={`${canEditTreasury ? "" : "disabled"} ${
+                        invalidFields[transaction.id]?.has("transaction_number")
+                          ? "invalid"
+                          : ""
+                      }`.trim()}
                     >
-                      {bankAccounts
-                        .filter((account) => account.name !== "grants")
-                        .map((account) => (
-                          <option key={account.id} value={account.id}>
-                            {account.label}
-                          </option>
-                        ))}
-                    </select>
-                  </td>
+                      {transaction.transaction_number}
+                    </td>
+                    <td>
+                      <DatePicker
+                        name="date"
+                        className="datepicker"
+                        selected={
+                          transaction.date
+                            ? formatISOToDate(transaction.date)
+                            : null
+                        }
+                        onChange={(date: Date | null) => {
+                          if (!date) return;
 
-                  <td>
-                    <select
-                      disabled={!canEditFinance}
-                      onChange={(event) => {
-                        const value = Number(event.target.value);
-                        handleCellBlur(event, "type_id", value);
-                        updateField(transaction.id, "type_id", value);
-                      }}
-                      value={transaction.type_id}
-                    >
-                      {documentTypes.map((document) => (
-                        <option key={document.id} value={document.id}>
-                          {document.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
+                          updateField(
+                            transaction.id,
+                            "date",
+                            formatDateToISO(date),
+                          );
+                        }}
+                        openToDate={new Date()}
+                        dateFormat="dd.MM.yyyy"
+                        placeholderText="dd.mm.yyyy"
+                        locale={"cs"}
+                        required={true}
+                        disabled={!canEditFinance}
+                      />
+                    </td>
 
-                  <td
-                    contentEditable={canEditFinance}
-                    suppressContentEditableWarning
-                    spellCheck={false}
-                    onBlur={(event) => {
-                      const value =
-                        event.currentTarget.textContent.trim() || null;
-                      handleCellBlur(event, "paid_by", value);
-                      updateField(transaction.id, "paid_by", value);
-                    }}
-                    onFocus={(event) => selectContent(event.currentTarget)}
-                  >
-                    {transaction.paid_by}
-                  </td>
-
-                  <td>
-                    <input
-                      type="checkbox"
-                      disabled={!canEditFinance}
-                      checked={transaction.grant_funded}
-                      onChange={(event) =>
+                    <td
+                      contentEditable={canEditFinance}
+                      suppressContentEditableWarning
+                      spellCheck={false}
+                      onBlur={(event) => {
+                        const value = event.currentTarget.textContent.trim();
+                        handleCellBlur(transaction, "description", value);
                         updateField(
                           transaction.id,
-                          "grant_funded",
-                          event.currentTarget.checked,
-                        )
+                          "description",
+                          value || null,
+                        );
+                      }}
+                      onFocus={(event) => selectContent(event.currentTarget)}
+                      className={`${canEditFinance ? "" : "disabled"} ${
+                        invalidFields[transaction.id]?.has("description")
+                          ? "invalid"
+                          : ""
+                      }`.trim()}
+                    >
+                      {transaction.description}
+                    </td>
+
+                    <td
+                      contentEditable={canEditFinance}
+                      suppressContentEditableWarning
+                      spellCheck={false}
+                      onFocus={(event) => {
+                        event.currentTarget.textContent = pennyToCrown(
+                          transaction.amount,
+                        );
+                        selectContent(event.currentTarget);
+                      }}
+                      onBlur={(event) => {
+                        const amountString =
+                          event.currentTarget.textContent?.trim() || "0,00";
+                        handleCellBlur(
+                          transaction,
+                          "amount",
+                          crownToPenny(amountString),
+                        );
+                        updateField(
+                          transaction.id,
+                          "amount",
+                          crownToPenny(amountString),
+                        );
+                        event.currentTarget.textContent = `${pennyToCrown(crownToPenny(amountString))} Kč`;
+                      }}
+                      className={`${canEditFinance ? "" : "disabled"} ${
+                        invalidFields[transaction.id]?.has("amount")
+                          ? "invalid"
+                          : ""
+                      }`.trim()}
+                    >{`${pennyToCrown(transaction.amount)} Kč`}</td>
+
+                    <td
+                      className={
+                        invalidFields[transaction.id]?.has("account_id")
+                          ? "invalid"
+                          : ""
                       }
-                    />
-                  </td>
-                  <td></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    >
+                      <select
+                        disabled={!canEditFinance}
+                        onChange={(event) => {
+                          const value = Number(event.target.value);
+                          handleCellBlur(transaction, "account_id", value);
+                          updateField(transaction.id, "account_id", value);
+                        }}
+                        value={transaction.account_id}
+                      >
+                        {bankAccounts
+                          .filter((account) => account.name !== "grants")
+                          .map((account) => (
+                            <option key={account.id} value={account.id}>
+                              {account.label}
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+
+                    <td
+                      className={
+                        invalidFields[transaction.id]?.has("type_id")
+                          ? "invalid"
+                          : ""
+                      }
+                    >
+                      <select
+                        disabled={!canEditFinance}
+                        onChange={(event) => {
+                          const value = Number(event.target.value);
+                          handleCellBlur(transaction, "type_id", value);
+                          updateField(transaction.id, "type_id", value);
+                        }}
+                        value={transaction.type_id}
+                      >
+                        {documentTypes.map((document) => (
+                          <option key={document.id} value={document.id}>
+                            {document.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+
+                    <td
+                      contentEditable={canEditFinance}
+                      suppressContentEditableWarning
+                      spellCheck={false}
+                      onBlur={(event) => {
+                        const value = event.currentTarget.textContent.trim();
+                        handleCellBlur(transaction, "paid_by", value);
+                        updateField(transaction.id, "paid_by", value || null);
+                      }}
+                      onFocus={(event) => selectContent(event.currentTarget)}
+                      className={`${canEditFinance ? "" : "disabled"} ${
+                        invalidFields[transaction.id]?.has("paid_by")
+                          ? "invalid"
+                          : ""
+                      }`.trim()}
+                    >
+                      {transaction.paid_by}
+                    </td>
+
+                    <td>
+                      <input
+                        type="checkbox"
+                        disabled={!canEditFinance}
+                        checked={transaction.grant_funded}
+                        onChange={(event) =>
+                          updateField(
+                            transaction.id,
+                            "grant_funded",
+                            event.currentTarget.checked,
+                          )
+                        }
+                      />
+                    </td>
+                    <td></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {hasMore && (
             <button
               className="f-load-more"
-              onClick={() => fetchTransactions(5, transactions.length)}
+              onClick={() =>
+                fetchTransactions(5, transactions.length, null, false)
+              }
               disabled={loading}
             >
               {loading ? "Načítání" : "Načíst další"}

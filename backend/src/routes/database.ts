@@ -15,6 +15,8 @@ import {
   getBankAccounts,
   updateFinanceTransactions,
   updateTreasuryTransactions,
+  getGrantMeasures,
+  updateGrantsTransactions,
 } from "../database/queries.js";
 import type { DatabaseEvent } from "../database/queries.js";
 
@@ -66,9 +68,10 @@ interface Transaction {
   paid_by: string | null;
   grant_funded: boolean;
   grant_amount: number;
-  grant_measure: string | null;
+  grant_measure: number | null;
   grant_description: string | null;
-};
+  only_treasury: boolean;
+}
 
 router.get(
   "/get-permissions",
@@ -394,7 +397,8 @@ router.get("/get-groups", authenticate, (req, res) => {
 
 router.get("/get-document-types", authenticate, (req, res) => {
   try {
-    const documentTypes: {id: number, name: string, label: string}[] = getDocumentTypes();
+    const documentTypes: { id: number; name: string; label: string }[] =
+      getDocumentTypes();
     return res.json(documentTypes);
   } catch (error) {
     console.error("Error fetching document types:", error);
@@ -404,10 +408,26 @@ router.get("/get-document-types", authenticate, (req, res) => {
 
 router.get("/get-bank-accounts", authenticate, (req, res) => {
   try {
-    const bankAccounts: {id: number, name: string, label: string, balance: number}[] = getBankAccounts();
+    const bankAccounts: {
+      id: number;
+      name: string;
+      label: string;
+      balance: number;
+    }[] = getBankAccounts();
     return res.json(bankAccounts);
   } catch (error) {
     console.error("Error fetching bank accounts:", error);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.get("/get-grant-measures", authenticate, (req, res) => {
+  try {
+    const grantMeasures: { id: number; name: string; label: string }[] =
+      getGrantMeasures();
+    return res.json(grantMeasures);
+  } catch (error) {
+    console.error("Error fetching grant measures:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -533,8 +553,18 @@ router.get(
   authorize("finance", 1),
   (req, res) => {
     try {
-      const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
-      const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
+      const limit = req.query.limit === undefined ? 5 : Number(req.query.limit);
+      const offset =
+        req.query.offset === undefined ? 0 : Number(req.query.offset);
+      const grant_funded =
+        req.query.grant_funded === undefined
+          ? null
+          : req.query.grant_funded === "true";
+
+      const only_treasury =
+        req.query.only_treasury === undefined
+          ? null
+          : req.query.only_treasury === "true";
 
       if (
         !Number.isInteger(limit) ||
@@ -545,9 +575,14 @@ router.get(
         return res.status(400).json({ message: "Invalid limit or offset." });
       }
 
-      const { transactions, hasMore } = getTransactions(limit, offset);
+      const { transactions, hasMore } = getTransactions(
+        limit,
+        offset,
+        grant_funded,
+        only_treasury,
+      );
 
-      return res.json({transactions, hasMore});
+      return res.json({ transactions, hasMore });
     } catch (error) {
       console.error("Error fetching transactions:", error);
       return res.status(500).json({ message: "Internal server error." });
@@ -605,6 +640,43 @@ router.put(
       });
     } catch (error) {
       console.error("Error updating transaction numbers:", error);
+
+      return res.status(500).json({
+        message: "Internal server error.",
+      });
+    }
+  },
+);
+
+router.put(
+  "/update-grants-transactions",
+  authenticate,
+  authorize("grants", 2),
+  (req, res) => {
+    try {
+      const transactions: Transaction[] = req.body;
+
+      if (!Array.isArray(transactions) || transactions.length === 0) {
+        return res.status(400).json({
+          message: "Invalid transactions.",
+        });
+      }
+
+      for (const transaction of transactions) {
+        if (transaction.grant_amount > transaction.amount) {
+          return res.status(400).json({
+            error: `Grant amount exceeds transaction amount for transaction ${transaction.id}.`,
+          });
+        }
+      }
+
+      updateGrantsTransactions(transactions);
+
+      return res.status(204).json({
+        message: "Grants transactions updated successfully.",
+      });
+    } catch (error) {
+      console.error("Error updating grants transactions:", error);
 
       return res.status(500).json({
         message: "Internal server error.",

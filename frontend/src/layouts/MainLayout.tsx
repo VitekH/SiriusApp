@@ -68,6 +68,7 @@ export default function MainLayout() {
                 <div>{label}</div>
               </Link>
             ))}
+            <div>{user?.nickname || user?.first_name}</div>{/* Only for development purposes. */}
         </div>
       </nav>
       <main className="ml-main">

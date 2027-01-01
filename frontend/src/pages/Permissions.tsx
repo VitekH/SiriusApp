@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import "../css/Permissions.css";
 import { useAuth } from "../auth/AuthContext";
 import { permissionLevel } from "../config/types";
 import { selectContent } from "../config/utils";

@@ -73,7 +73,7 @@ export default function Meetings() {
               >
                 <td>{meeting.title}</td>
                 <td>{formatISOToCzech(meeting.start_date)}</td>
-                <td className="m-td-centered">
+                <td>
                   {meeting.members
                     ?.filter(
                       (member) =>
@@ -84,7 +84,7 @@ export default function Meetings() {
                     ? "ANO"
                     : "NE"}
                 </td>
-                <td className="m-td-centered">
+                <td>
                   {meeting.members
                     ?.filter(
                       (member) =>

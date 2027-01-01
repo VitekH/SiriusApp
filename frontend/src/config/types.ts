@@ -82,7 +82,7 @@ export type Transaction = {
   paid_by: string | null;
   grant_funded: boolean;
   grant_amount: number;
-  grant_measure: string | null;
+  grant_measure: number | null;
   grant_description: string | null;
 }
 
@@ -94,6 +94,12 @@ export type BankAccount = {
 }
 
 export type DocumentType = {
+  id: number;
+  name: string;
+  label: string;
+}
+
+export type GrantMeasure = {
   id: number;
   name: string;
   label: string;

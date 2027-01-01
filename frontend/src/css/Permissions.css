@@ -1,8 +1,0 @@
-td {
-  text-align: center;
-}
-
-td.invalid {
-  color: red;
-  box-shadow: 0 0 20px red;
-}
